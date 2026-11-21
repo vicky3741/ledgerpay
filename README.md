@@ -65,12 +65,18 @@ Open `http://localhost:8080/actuator/health`. It should return `"status": "UP"`,
 
 ---
 
+## Design docs
+
+- 🗂️ [ER diagram](docs/er-diagram.png): 14 tables ([DBML source](docs/er-diagram.dbml))
+- 🔄 [Payment & order states](docs/payment-states.md)
+- 📋 [API list](docs/API_LIST.md): 33 planned endpoints with roles and error codes
+
 ## Project structure
 
 ```
 ledgerpay/
 ├── backend/     Spring Boot app (Maven)
-├── docs/        ER diagram, API list (Phase 1)
+├── docs/        ER diagram, payment states, API list
 ├── frontend/    React app (planned)
 └── ...          docker-compose.yml, Jenkinsfile, load-tests/ (planned)
 ```
@@ -78,7 +84,7 @@ ledgerpay/
 ## Progress
 
 - [x] Phase 0: Setup (Spring Boot + MySQL connected, health check UP)
-- [ ] Phase 1: Requirements & DB design
+- [x] Phase 1: Requirements & DB design (ER diagram, payment states, API list)
 - [ ] Phase 2: Backend foundation
 - [ ] Phase 3: Auth & roles (JWT)
 - [ ] Phase 4: Wallet & double-entry ledger

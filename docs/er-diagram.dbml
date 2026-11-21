@@ -1,0 +1,197 @@
+// ===== Group A: who holds money =====
+
+Table users {
+  id bigint [pk, increment]
+  name varchar(100) [not null]
+  email varchar(150) [not null, unique]
+  password_hash varchar(100) [not null]
+  role varchar(20) [not null, note: 'CUSTOMER / MERCHANT / ADMIN']
+  upi_id varchar(100) [not null, unique, note: 'e.g. vicky@ledgerpay']
+  pin_hash varchar(100) [note: 'BCrypt, NULL until the PIN is set']
+  status varchar(20) [not null, default: 'ACTIVE', note: 'ACTIVE / FROZEN']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table accounts {
+  id bigint [pk, increment]
+  user_id bigint [ref: > users.id, note: 'NULL for system accounts']
+  type varchar(20) [not null, note: 'WALLET / MERCHANT_PENDING / SYSTEM']
+  code varchar(30) [unique, note: 'BANK_CLEARING / PLATFORM_FEES / PAYOUT_CLEARING']
+  balance decimal(19,2) [not null, default: 0.00]
+  currency char(3) [not null, default: 'INR']
+  version bigint [not null, default: 0, note: 'optimistic lock (Phase 5)']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (user_id, type) [unique]
+  }
+}
+
+Table merchants {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique, ref: - users.id]
+  business_name varchar(150) [not null]
+  webhook_url varchar(500)
+  webhook_secret varchar(100) [note: 'used to sign webhooks (HMAC)']
+  fee_percent decimal(5,2) [not null, default: 2.00]
+  pending_account_id bigint [not null, unique, ref: - accounts.id]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+// ===== Group B: the ledger =====
+
+Table transactions {
+  id bigint [pk, increment]
+  type varchar(20) [not null, note: 'TOPUP / TRANSFER / PAYMENT / REFUND / SETTLEMENT']
+  status varchar(20) [not null, note: 'PENDING / SUCCESS / FAILED']
+  amount decimal(19,2) [not null]
+  reference varchar(50) [not null, unique, note: 'readable id, e.g. TXN_...']
+  idempotency_key varchar(100) [note: 'the request key, if one was sent']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table ledger_entries {
+  id bigint [pk, increment]
+  transaction_id bigint [not null, ref: > transactions.id]
+  account_id bigint [not null, ref: > accounts.id]
+  direction varchar(10) [not null, note: 'DEBIT / CREDIT']
+  amount decimal(19,2) [not null, note: 'CHECK amount > 0, insert-only']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    transaction_id
+    account_id
+  }
+}
+
+// ===== Group C: the payment flow =====
+
+Table payment_orders {
+  id bigint [pk, increment]
+  merchant_id bigint [not null, ref: > merchants.id]
+  amount decimal(19,2) [not null]
+  receipt varchar(100) [note: 'the merchant own order number']
+  status varchar(20) [not null, note: 'CREATED / PAID / EXPIRED']
+  expires_at datetime [not null, note: 'created_at + 15 min']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table payments {
+  id bigint [pk, increment]
+  order_id bigint [not null, ref: > payment_orders.id]
+  customer_id bigint [not null, ref: > users.id]
+  transaction_id bigint [unique, ref: - transactions.id, note: 'NULL if the payment failed']
+  amount decimal(19,2) [not null]
+  fee decimal(19,2) [not null]
+  status varchar(20) [not null, note: 'CREATED / SUCCESS / FAILED / PARTIALLY_REFUNDED / REFUNDED']
+  refunded_amount decimal(19,2) [not null, default: 0.00]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    order_id
+  }
+}
+
+Table refunds {
+  id bigint [pk, increment]
+  payment_id bigint [not null, ref: > payments.id]
+  amount decimal(19,2) [not null]
+  reason varchar(255)
+  transaction_id bigint [unique, ref: - transactions.id]
+  status varchar(20) [not null, note: 'SUCCESS / FAILED']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+// ===== Group D: safety =====
+
+Table idempotency_keys {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  idem_key varchar(100) [not null, note: 'value of the Idempotency-Key header']
+  request_hash varchar(64) [not null, note: 'SHA-256 of the request body']
+  response_body text [note: 'saved response, returned again on retry']
+  status_code int
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (user_id, idem_key) [unique]
+  }
+}
+
+Table fraud_events {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  rule varchar(20) [not null, note: 'VELOCITY / AMOUNT_LIMIT / DAILY_LIMIT / NEW_ACCOUNT']
+  details varchar(500)
+  action varchar(10) [not null, note: 'FLAG / BLOCK']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+// ===== Group E: merchant operations =====
+
+Table webhook_deliveries {
+  id bigint [pk, increment]
+  merchant_id bigint [not null, ref: > merchants.id]
+  event_type varchar(50) [not null, note: 'payment.success / refund.created']
+  payload text [not null, note: 'the JSON body we send']
+  attempt_count int [not null, default: 0]
+  next_retry_at datetime
+  last_status_code int
+  status varchar(20) [not null, note: 'PENDING / DELIVERED / FAILED']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (status, next_retry_at)
+  }
+}
+
+Table settlements {
+  id bigint [pk, increment]
+  merchant_id bigint [not null, ref: > merchants.id]
+  settlement_date date [not null]
+  gross decimal(19,2) [not null]
+  refunds decimal(19,2) [not null]
+  fees decimal(19,2) [not null]
+  net_payout decimal(19,2) [not null]
+  status varchar(20) [not null, note: 'PENDING / COMPLETED / FAILED']
+  transaction_id bigint [unique, ref: - transactions.id]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (merchant_id, settlement_date) [unique]
+  }
+}
+
+// ===== Group F: security and audit =====
+
+Table refresh_tokens {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > users.id]
+  token_hash varchar(64) [not null, unique]
+  expires_at datetime [not null]
+  revoked boolean [not null, default: false]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table audit_logs {
+  id bigint [pk, increment]
+  actor_id bigint [ref: > users.id, note: 'NULL = done by a system job']
+  action varchar(50) [not null, note: 'e.g. USER_FROZEN']
+  target varchar(100) [note: 'e.g. user:5']
+  details varchar(1000)
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
