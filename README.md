@@ -1,0 +1,90 @@
+# LedgerPay
+
+A small **Razorpay-like payment and settlement platform** built with Java and Spring Boot.
+Customers pay merchants, money moves safely through a **double-entry ledger**, and merchants get paid out daily.
+
+> 💡 **Simulated money only.** There's no real bank or UPI connection; it's a learning and portfolio project.
+> 🚧 **Work in progress.** It's being built phase by phase (see [Progress](#progress)).
+
+---
+
+## What it will do
+
+- **Wallet + UPI-ID transfers** with a **double-entry ledger** (every debit has a matching credit)
+- **Idempotency keys**, so a double-click or network retry never charges twice
+- **Safe concurrent payments** with optimistic locking (JPA `@Version`) and a multithreaded load test
+- **Daily settlement + reconciliation** using JDBC batch, benchmarked against plain JPA
+- **Refunds** (full/partial), **merchant webhooks** (HMAC-signed, auto-retry), **fraud rules**
+- **Customer / Merchant / Admin roles** with Spring Security + JWT
+- **React + TypeScript + Tailwind** UI: wallet, checkout page, merchant analytics, admin panel
+- **Swagger** API docs, plus **JUnit 5 + Mockito** tests
+
+## Tech stack
+
+| Layer | Tech |
+|---|---|
+| Backend | Java 17, Spring Boot 4.2, Spring MVC, Spring Security, JWT (jjwt), Hibernate/JPA, JDBC |
+| Database | MySQL 8 |
+| Build & test | Maven, JUnit 5, Mockito |
+| API docs | Swagger (springdoc-openapi) |
+| Frontend | React, TypeScript, Vite, Tailwind *(planned)* |
+| DevOps | Docker, docker-compose, Jenkins, AWS EC2 + RDS *(planned)* |
+| Tools | Postman, k6, Git/GitHub |
+
+---
+
+## Run the backend locally
+
+### 1. Requirements
+- JDK 17
+- MySQL 8
+- Maven 3.9+ (or use the included Maven Wrapper `mvnw`)
+
+### 2. Create the database and app user
+```sql
+CREATE DATABASE ledgerpay CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'ledgerpay_app'@'localhost' IDENTIFIED BY 'choose_a_password';
+GRANT ALL PRIVILEGES ON ledgerpay.* TO 'ledgerpay_app'@'localhost';
+```
+
+### 3. Add your secrets
+Copy the example file and put your own password in it:
+```bash
+cd backend
+cp .env.example .env
+```
+`.env` is in `.gitignore`, so it's never committed.
+
+### 4. Start the app
+```bash
+mvn spring-boot:run
+```
+
+### 5. Check that it's running
+Open `http://localhost:8080/actuator/health`. It should return `"status": "UP"`, including `"db": "UP"`.
+
+---
+
+## Project structure
+
+```
+ledgerpay/
+├── backend/     Spring Boot app (Maven)
+├── docs/        ER diagram, API list (Phase 1)
+├── frontend/    React app (planned)
+└── ...          docker-compose.yml, Jenkinsfile, load-tests/ (planned)
+```
+
+## Progress
+
+- [x] Phase 0: Setup (Spring Boot + MySQL connected, health check UP)
+- [ ] Phase 1: Requirements & DB design
+- [ ] Phase 2: Backend foundation
+- [ ] Phase 3: Auth & roles (JWT)
+- [ ] Phase 4: Wallet & double-entry ledger
+- [ ] Phase 5: Concurrency & idempotency
+- [ ] Phases 6–17: Payments, refunds, webhooks, fraud, settlement, admin, tests, frontend, Docker, CI/CD, AWS
+
+---
+
+**Author:** Vikrant Abhang ([@vicky3741](https://github.com/vicky3741))

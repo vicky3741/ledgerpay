@@ -16,3 +16,9 @@ dist/
 # ===== OS junk =====
 Thumbs.db
 .DS_Store
+
+# ===== Personal learning files (kept on Desktop\Learning, not in the repo) =====
+LEARNING_NOTES.md
+
+# ===== Personal mentor instructions (local only) =====
+CLAUDE.md
