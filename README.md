@@ -63,6 +63,12 @@ mvn spring-boot:run
 ### 5. Check that it's running
 Open `http://localhost:8080/actuator/health`. It should return `"status": "UP"`, including `"db": "UP"`.
 
+### 6. Explore the API
+- **Swagger UI:** `http://localhost:8080/swagger-ui.html`
+- **Ping:** `GET http://localhost:8080/api/v1/ping`
+- Errors always come back as the same JSON shape (`status`, `error`, `message`, `path`, `correlationId`).
+- Every response has an `X-Correlation-Id` header. Logs go to the console and, as JSON, to `backend/logs/ledgerpay.log`.
+
 ---
 
 ## Design docs
@@ -85,7 +91,7 @@ ledgerpay/
 
 - [x] Phase 0: Setup (Spring Boot + MySQL connected, health check UP)
 - [x] Phase 1: Requirements & DB design (ER diagram, payment states, API list)
-- [ ] Phase 2: Backend foundation
+- [x] Phase 2: Backend foundation (layers, DTO validation, global error handling, Swagger UI, JPA auditing, JSON logs with correlation IDs)
 - [ ] Phase 3: Auth & roles (JWT)
 - [ ] Phase 4: Wallet & double-entry ledger
 - [ ] Phase 5: Concurrency & idempotency
