@@ -2,15 +2,19 @@ package com.ledgerpay.exception;
 
 import com.ledgerpay.config.CorrelationIdFilter;
 import com.ledgerpay.dto.ApiError;
+import com.ledgerpay.security.JwtAuthFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -26,7 +30,7 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    // 404 / 409 / 422 / 403: ALL our own LedgerPay exceptions (children of ApiException)
+    // 404 / 409 / 422 / 403 / 401: ALL our own LedgerPay exceptions (children of ApiException)
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApiException(ApiException ex, HttpServletRequest request) {
         return build(ex.getStatus(), ex.getCode(), ex.getMessage(), request, null);
@@ -57,6 +61,32 @@ public class GlobalExceptionHandler {
                                                        HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER",
                 "A parameter has the wrong type", request, null);
+    }
+
+    // 401: no token, bad token, or expired token
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiError> handleUnauthenticated(AuthenticationException ex,
+                                                          HttpServletRequest request) {
+        Object reason = request.getAttribute(JwtAuthFilter.AUTH_ERROR_ATTR);    // set by JwtAuthFilter
+        String message = (reason != null) ? reason.toString() : "Please log in first (send a Bearer token)";
+        return build(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", message, request, null);
+    }
+
+    // 403: logged in, but this role is not allowed (also catches @PreAuthorize in Step 6)
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex,
+                                                       HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                "You don't have permission to do this", request, null);
+    }
+
+    // 409: the DB's UNIQUE rule blocked a duplicate (e.g. two sign-ups with the same email at once)
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex,
+                                                        HttpServletRequest request) {
+        log.warn("DB constraint violated on {} {}", request.getMethod(), request.getRequestURI());
+        return build(HttpStatus.CONFLICT, "DUPLICATE_REQUEST",
+                "This record already exists", request, null);
     }
 
     // SAFETY NET: anything not handled above
