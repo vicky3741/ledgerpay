@@ -93,7 +93,7 @@ ledgerpay/
 - [x] Phase 1: Requirements & DB design (ER diagram, payment states, API list)
 - [x] Phase 2: Backend foundation (layers, DTO validation, global error handling, Swagger UI, JPA auditing, JSON logs with correlation IDs)
 - [x] Phase 3: Auth & roles (register, login with JWT + rotating refresh tokens, logout, role-based access, CORS)
-- [ ] Phase 4: Wallet & double-entry ledger
+- [x] Phase 4: Wallet & double-entry ledger (wallets, system accounts, top-up, UPI PIN, P2P transfers, paged history, ledger health check)
 - [ ] Phase 5: Concurrency & idempotency
 - [ ] Phases 6–17: Payments, refunds, webhooks, fraud, settlement, admin, tests, frontend, Docker, CI/CD, AWS
 

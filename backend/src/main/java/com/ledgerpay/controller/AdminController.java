@@ -1,7 +1,9 @@
 package com.ledgerpay.controller;
 
+import com.ledgerpay.dto.LedgerHealthResponse;
 import com.ledgerpay.dto.PageResponse;
 import com.ledgerpay.dto.UserResponse;
+import com.ledgerpay.ledger.LedgerService;
 import com.ledgerpay.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
 
     private final UserService userService;
+    private final LedgerService ledgerService;
 
-    public AdminController(UserService userService) {
+    public AdminController(UserService userService, LedgerService ledgerService) {
         this.userService = userService;
+        this.ledgerService = ledgerService;
     }
 
     @Operation(summary = "List all users (paged)")
@@ -29,5 +33,11 @@ public class AdminController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         return userService.listUsers(page, size);
+    }
+
+    @Operation(summary = "Ledger self-test: debits == credits, balances sum to 0, no mismatches")
+    @GetMapping("/ledger/health")
+    public LedgerHealthResponse ledgerHealth() {
+        return ledgerService.checkHealth();
     }
 }

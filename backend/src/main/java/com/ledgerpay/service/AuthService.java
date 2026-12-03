@@ -30,16 +30,19 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final AccountService accountService;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       JwtService jwtService, RefreshTokenService refreshTokenService) {
+                       JwtService jwtService, RefreshTokenService refreshTokenService,
+                       AccountService accountService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.accountService = accountService;
     }
 
-    @Transactional
+    @Transactional                                   // user + wallet: both saved, or neither
     public UserResponse register(RegisterRequest request) {
         String email = normalizeEmail(request.email());
 
@@ -53,12 +56,13 @@ public class AuthService {
 
         User user = new User(request.name().trim(), email, passwordHash, role, upiId);
         User saved = userRepository.save(user);
+        accountService.createWallet(saved);                                 // every new user gets a wallet
 
         log.info("User registered: id={} role={} upiId={}", saved.getId(), saved.getRole(), saved.getUpiId());
         return UserResponse.from(saved);
     }
 
-    @Transactional                                   // not readOnly any more: we save a refresh token
+    @Transactional                                   // not readOnly: we save a refresh token
     public AuthResponse login(LoginRequest request) {
         String email = normalizeEmail(request.email());
 
