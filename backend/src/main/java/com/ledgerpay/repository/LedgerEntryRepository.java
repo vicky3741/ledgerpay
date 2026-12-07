@@ -25,7 +25,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
 
     // The "other side" of many transactions at once (avoids N+1 queries)
     @Query("select e from LedgerEntry e join fetch e.account a left join fetch a.user " +
-            "where e.transaction.id in :txIds and a.id <> :accountId")
+            "where e.transaction.id in :txIds and a.id <> :accountId order by e.id")   // merchant before PLATFORM_FEES
     List<LedgerEntry> findOtherSides(@Param("txIds") Collection<Long> txIds,
                                      @Param("accountId") Long accountId);
 

@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 
 // The ONLY place where money moves. Rule: total debits == total credits.
@@ -51,10 +52,13 @@ public class LedgerService {
         validate(amount, postings);
         checkNoWalletGoesNegative(postings);
 
-        // 1. Balances FIRST. flush() sends the UPDATEs now:
+        // 1. Accounts where we must check the balance FIRST. flush() sends the UPDATEs now:
         //    UPDATE accounts SET balance=?, version=6 WHERE id=? AND version=5
         //    0 rows updated = someone else changed this account -> optimistic lock exception -> retry
         for (Posting p : postings) {
+            if (isHotAccount(p)) {
+                continue;                                // step 2 does these
+            }
             if (p.direction() == EntryDirection.DEBIT) {
                 p.account().debit(p.amount());           // balance - amount
             } else {
@@ -63,7 +67,14 @@ public class LedgerService {
         }
         accountRepository.flush();
 
-        // 2. Then the transaction and its entries (this order also avoids deadlocks)
+        // 2. Then the hot accounts. Many payments use them at once, so the database does the maths:
+        //    parallel payments wait in a short queue instead of failing. Id order = no deadlock.
+        postings.stream()
+                .filter(LedgerService::isHotAccount)
+                .sorted(Comparator.comparing(p -> p.account().getId()))
+                .forEach(p -> accountRepository.addToBalance(p.account().getId(), change(p), Instant.now()));
+
+        // 3. Last, the transaction and its entries
         LedgerTransaction tx = transactionRepository.save(new LedgerTransaction(type, amount, idempotencyKey));
         for (Posting p : postings) {
             entryRepository.save(new LedgerEntry(tx, p.account(), p.direction(), p.amount()));
@@ -72,6 +83,22 @@ public class LedgerService {
         log.info("Ledger posted: txId={} ref={} type={} amount={} entries={}",
                 tx.getId(), tx.getReference(), type, amount, postings.size());
         return tx;
+    }
+
+    private static boolean isSystemAccount(Posting p) {
+        return p.account().getType() == AccountType.SYSTEM;
+    }
+
+    // Hot = many payments at once, and no balance to check first:
+    // system accounts, and money coming IN to a merchant (a popular shop gets many payments)
+    private static boolean isHotAccount(Posting p) {
+        return isSystemAccount(p)
+                || (p.account().getType() == AccountType.MERCHANT_PENDING && p.direction() == EntryDirection.CREDIT);
+    }
+
+    // DEBIT 500 -> -500, CREDIT 500 -> +500
+    private static BigDecimal change(Posting p) {
+        return p.direction() == EntryDirection.DEBIT ? p.amount().negate() : p.amount();
     }
 
     // Self-test: is every rupee accounted for?
@@ -128,8 +155,7 @@ public class LedgerService {
     // System accounts (e.g. BANK_CLEARING) are allowed to go negative.
     private void checkNoWalletGoesNegative(List<Posting> postings) {
         for (Posting p : postings) {
-            boolean userAccount = p.account().getType() != AccountType.SYSTEM;
-            if (p.direction() == EntryDirection.DEBIT && userAccount
+            if (p.direction() == EntryDirection.DEBIT && !isSystemAccount(p)
                     && p.account().getBalance().compareTo(p.amount()) < 0) {
                 throw new InsufficientBalanceException(
                         "Balance " + p.account().getBalance() + " is less than " + p.amount());

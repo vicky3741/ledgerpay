@@ -4,9 +4,12 @@ import com.ledgerpay.entity.Account;
 import com.ledgerpay.entity.AccountType;
 import com.ledgerpay.entity.SystemAccount;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +22,13 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     Optional<Account> findByCode(SystemAccount code);
 
     boolean existsByCode(SystemAccount code);
+
+    // The DATABASE does the maths, so parallel updates queue up instead of failing.
+    // version + 1: anyone who read the old balance still gets an optimistic lock conflict.
+    @Modifying
+    @Query("update Account a set a.balance = a.balance + :delta, a.version = a.version + 1, a.updatedAt = :now " +
+            "where a.id = :id")
+    int addToBalance(@Param("id") Long id, @Param("delta") BigDecimal delta, @Param("now") Instant now);
 
     // ----- Ledger health (plain SQL) -----
 

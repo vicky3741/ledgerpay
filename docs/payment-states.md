@@ -36,3 +36,6 @@ stateDiagram-v2
 
 - An order can be paid **only** while it's `CREATED` and `now < expires_at`.
 - A failed payment attempt leaves the order `CREATED`, so the customer can try again.
+- `PAID` is set with one conditional update (`... WHERE status = 'CREATED' AND expires_at > now`), so two customers can never both pay the same order.
+- There is no background job for expiry: an unpaid order counts as `EXPIRED` as soon as `expires_at` has passed, even if its row still says `CREATED`.
+- The payment state `CREATED` is never stored: only the result (`SUCCESS` or `FAILED`) is saved.

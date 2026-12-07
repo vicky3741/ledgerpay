@@ -67,6 +67,10 @@ public class Account extends BaseEntity {
         return new Account(user, AccountType.WALLET, null);
     }
 
+    public static Account merchantPendingFor(User user) {
+        return new Account(user, AccountType.MERCHANT_PENDING, null);
+    }
+
     public static Account system(SystemAccount code) {
         return new Account(null, AccountType.SYSTEM, code);
     }

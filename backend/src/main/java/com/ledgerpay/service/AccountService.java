@@ -35,6 +35,14 @@ public class AccountService {
         return wallet;
     }
 
+    // Called from merchant onboarding (same transaction). Payments wait here until settlement (Phase 10).
+    @Transactional
+    public Account createMerchantPending(User user) {
+        Account pending = accountRepository.save(Account.merchantPendingFor(user));
+        log.info("Merchant pending account created: accountId={} userId={}", pending.getId(), user.getId());
+        return pending;
+    }
+
     @Transactional(readOnly = true)
     public Account getWallet(Long userId) {
         return accountRepository.findByUserIdAndType(userId, AccountType.WALLET)
