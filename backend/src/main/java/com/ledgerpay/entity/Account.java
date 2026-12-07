@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -47,6 +48,10 @@ public class Account extends BaseEntity {
     @Column(nullable = false, length = 3)
     private String currency = "INR";
 
+    @Version                                          // optimistic lock: +1 on every update (Hibernate does it)
+    @Column(nullable = false)
+    private long version;
+
     protected Account() {
         // JPA needs an empty constructor
     }
@@ -73,7 +78,7 @@ public class Account extends BaseEntity {
     public BigDecimal getBalance() { return balance; }
     public String getCurrency() { return currency; }
 
-    // Only LedgerService (Step 2) should call these
+    // Only LedgerService should call these
     public void credit(BigDecimal amount) { this.balance = this.balance.add(amount); }       // money IN
     public void debit(BigDecimal amount) { this.balance = this.balance.subtract(amount); }   // money OUT
 }

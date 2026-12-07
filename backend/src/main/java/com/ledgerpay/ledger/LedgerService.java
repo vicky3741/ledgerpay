@@ -42,17 +42,30 @@ public class LedgerService {
     // and the caller's own rows are saved together (or all rolled back together)
     @Transactional(propagation = Propagation.MANDATORY)
     public LedgerTransaction post(TransactionType type, BigDecimal amount, List<Posting> postings) {
+        return post(type, amount, postings, null);       // no Idempotency-Key (e.g. top-up)
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LedgerTransaction post(TransactionType type, BigDecimal amount, List<Posting> postings,
+                                  String idempotencyKey) {
         validate(amount, postings);
         checkNoWalletGoesNegative(postings);
 
-        LedgerTransaction tx = transactionRepository.save(new LedgerTransaction(type, amount));
-
+        // 1. Balances FIRST. flush() sends the UPDATEs now:
+        //    UPDATE accounts SET balance=?, version=6 WHERE id=? AND version=5
+        //    0 rows updated = someone else changed this account -> optimistic lock exception -> retry
         for (Posting p : postings) {
             if (p.direction() == EntryDirection.DEBIT) {
-                p.account().debit(p.amount());           // balance - amount (saved by dirty checking)
+                p.account().debit(p.amount());           // balance - amount
             } else {
                 p.account().credit(p.amount());          // balance + amount
             }
+        }
+        accountRepository.flush();
+
+        // 2. Then the transaction and its entries (this order also avoids deadlocks)
+        LedgerTransaction tx = transactionRepository.save(new LedgerTransaction(type, amount, idempotencyKey));
+        for (Posting p : postings) {
             entryRepository.save(new LedgerEntry(tx, p.account(), p.direction(), p.amount()));
         }
 

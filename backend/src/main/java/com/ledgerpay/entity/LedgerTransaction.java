@@ -40,15 +40,16 @@ public class LedgerTransaction extends BaseEntity {
     private String reference;                          // public ID shown to users, e.g. TXN-3F9A...
 
     @Column(name = "idempotency_key", length = 100)
-    private String idempotencyKey;                     // used in Phase 5
+    private String idempotencyKey;                     // the request's Idempotency-Key, if it had one
 
     protected LedgerTransaction() {
         // JPA needs an empty constructor
     }
 
-    public LedgerTransaction(TransactionType type, BigDecimal amount) {
+    public LedgerTransaction(TransactionType type, BigDecimal amount, String idempotencyKey) {
         this.type = type;
         this.amount = amount;
+        this.idempotencyKey = idempotencyKey;          // null for a top-up
         this.status = TransactionStatus.SUCCESS;       // we only save transactions that fully worked
         this.reference = "TXN-" + UUID.randomUUID().toString().replace("-", "").toUpperCase();
     }

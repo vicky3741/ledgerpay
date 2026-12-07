@@ -9,6 +9,7 @@ import com.ledgerpay.entity.LedgerTransaction;
 import com.ledgerpay.entity.SystemAccount;
 import com.ledgerpay.entity.TransactionType;
 import com.ledgerpay.ledger.LedgerService;
+import com.ledgerpay.ledger.MoneyTransactionRunner;
 import com.ledgerpay.ledger.Posting;
 import com.ledgerpay.repository.LedgerEntryRepository;
 import org.springframework.data.domain.Page;
@@ -31,19 +32,26 @@ public class WalletService {
     private final AccountService accountService;
     private final LedgerService ledgerService;
     private final LedgerEntryRepository entryRepository;
+    private final MoneyTransactionRunner moneyTransactionRunner;
 
     public WalletService(AccountService accountService, LedgerService ledgerService,
-                         LedgerEntryRepository entryRepository) {
+                         LedgerEntryRepository entryRepository,
+                         MoneyTransactionRunner moneyTransactionRunner) {
         this.accountService = accountService;
         this.ledgerService = ledgerService;
         this.entryRepository = entryRepository;
+        this.moneyTransactionRunner = moneyTransactionRunner;
+    }
+
+    // Not @Transactional: the runner opens the transaction and retries if an account was busy.
+    // (BANK_CLEARING is used by EVERY top-up, so two top-ups at once do collide.)
+    public TopUpResponse topUp(Long userId, BigDecimal rawAmount) {
+        BigDecimal amount = rawAmount.setScale(2, RoundingMode.UNNECESSARY);   // 500 -> 500.00
+        return moneyTransactionRunner.run(() -> addMoney(userId, amount));
     }
 
     // Top-up: DEBIT BANK_CLEARING -> CREDIT my wallet
-    @Transactional
-    public TopUpResponse topUp(Long userId, BigDecimal rawAmount) {
-        BigDecimal amount = rawAmount.setScale(2, RoundingMode.UNNECESSARY);   // 500 -> 500.00
-
+    private TopUpResponse addMoney(Long userId, BigDecimal amount) {
         Account wallet = accountService.getWallet(userId);
         Account bank = accountService.getSystemAccount(SystemAccount.BANK_CLEARING);
 

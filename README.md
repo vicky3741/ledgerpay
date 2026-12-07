@@ -68,6 +68,20 @@ Open `http://localhost:8080/actuator/health`. It should return `"status": "UP"`,
 - **Ping:** `GET http://localhost:8080/api/v1/ping`
 - Errors always come back as the same JSON shape (`status`, `error`, `message`, `path`, `correlationId`).
 - Every response has an `X-Correlation-Id` header. Logs go to the console and, as JSON, to `backend/logs/ledgerpay.log`.
+- `POST /api/v1/transfers` needs an `Idempotency-Key` header (a new UUID for each new payment, the same one for a retry).
+
+### 7. Run the tests
+The tests use their own database, so they never touch your real data (its tables are recreated on every run). Create it once:
+```sql
+CREATE DATABASE ledgerpay_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+GRANT ALL PRIVILEGES ON ledgerpay_test.* TO 'ledgerpay_app'@'localhost';
+```
+Then, in `backend/`:
+```bash
+mvn test
+```
+- **`ConcurrentTransferTest`**: 1,000 transfers with 50 threads, then every balance is checked against the ledger. A transfer may be refused with "account busy" (409), but no balance may ever be wrong.
+- **`IdempotentTransferTest`**: 50 requests at the same moment with the same `Idempotency-Key` charge only once.
 
 ---
 
@@ -94,7 +108,7 @@ ledgerpay/
 - [x] Phase 2: Backend foundation (layers, DTO validation, global error handling, Swagger UI, JPA auditing, JSON logs with correlation IDs)
 - [x] Phase 3: Auth & roles (register, login with JWT + rotating refresh tokens, logout, role-based access, CORS)
 - [x] Phase 4: Wallet & double-entry ledger (wallets, system accounts, top-up, UPI PIN, P2P transfers, paged history, ledger health check)
-- [ ] Phase 5: Concurrency & idempotency
+- [x] Phase 5: Concurrency & idempotency (optimistic locking with `@Version` + retry, `Idempotency-Key` on transfers, multithreaded tests)
 - [ ] Phases 6–17: Payments, refunds, webhooks, fraud, settlement, admin, tests, frontend, Docker, CI/CD, AWS
 
 ---

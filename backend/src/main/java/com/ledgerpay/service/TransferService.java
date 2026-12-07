@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class TransferService {
@@ -37,27 +38,48 @@ public class TransferService {
     private final LedgerService ledgerService;
     private final LedgerTransactionRepository transactionRepository;
     private final LedgerEntryRepository entryRepository;
+    private final IdempotencyService idempotencyService;
 
     public TransferService(UserRepository userRepository, AccountService accountService,
                            PinService pinService, LedgerService ledgerService,
                            LedgerTransactionRepository transactionRepository,
-                           LedgerEntryRepository entryRepository) {
+                           LedgerEntryRepository entryRepository,
+                           IdempotencyService idempotencyService) {
         this.userRepository = userRepository;
         this.accountService = accountService;
         this.pinService = pinService;
         this.ledgerService = ledgerService;
         this.transactionRepository = transactionRepository;
         this.entryRepository = entryRepository;
+        this.idempotencyService = idempotencyService;
     }
 
-    // P2P transfer by UPI ID: DEBIT my wallet -> CREDIT their wallet, all in ONE transaction
-    @Transactional
-    public TransferResponse transfer(Long senderId, TransferRequest request) {
+    // NOT @Transactional on purpose: the slow PIN check (BCrypt) runs once, outside the DB transaction.
+    // Only moveMoney() runs inside a transaction, and only that part is retried.
+    public TransferResponse transfer(Long senderId, String idempotencyKey, TransferRequest request) {
+        String toUpiId = request.toUpiId().trim().toLowerCase();
+        BigDecimal amount = request.amount().setScale(2, RoundingMode.UNNECESSARY);
+        String requestHash = IdempotencyService.hash("TRANSFER", toUpiId, amount.toPlainString());   // no PIN!
+
+        // 1. Same key as before? Return the saved answer, no money moves
+        Optional<TransferResponse> saved = idempotencyService.findSavedResponse(
+                senderId, idempotencyKey, requestHash, TransferResponse.class);
+        if (saved.isPresent()) {
+            return saved.get();
+        }
+
+        // 2. PIN (422 if wrong)
         User sender = userRepository.findById(senderId)
                 .orElseThrow(() -> new ResourceNotFoundException("User " + senderId + " not found"));
-        pinService.verify(sender, request.pin());                        // 1. PIN first (422 if wrong)
+        pinService.verify(sender, request.pin());
 
-        String toUpiId = request.toUpiId().trim().toLowerCase();
+        // 3. Move the money and save the key together, in ONE transaction
+        return idempotencyService.runOnce(senderId, idempotencyKey, requestHash, TransferResponse.class,
+                () -> moveMoney(sender, toUpiId, amount, idempotencyKey));
+    }
+
+    // P2P transfer by UPI ID: DEBIT my wallet -> CREDIT their wallet
+    private TransferResponse moveMoney(User sender, String toUpiId, BigDecimal amount, String idempotencyKey) {
         User receiver = userRepository.findByUpiId(toUpiId)
                 .filter(u -> u.getRole() != Role.ADMIN)                  // admins have no wallet
                 .orElseThrow(() -> new ResourceNotFoundException("No user with UPI ID " + toUpiId));
@@ -69,13 +91,12 @@ public class TransferService {
             throw new BusinessRuleException("The receiver's account is frozen");
         }
 
-        BigDecimal amount = request.amount().setScale(2, RoundingMode.UNNECESSARY);
-        Account from = accountService.getWallet(sender.getId());
+        Account from = accountService.getWallet(sender.getId());         // fresh balance + version on every try
         Account to = accountService.getWallet(receiver.getId());
 
         LedgerTransaction tx = ledgerService.post(TransactionType.TRANSFER, amount, List.of(
                 Posting.debit(from, amount),                             // 422 if balance too low
-                Posting.credit(to, amount)));
+                Posting.credit(to, amount)), idempotencyKey);
 
         log.info("Transfer done: txId={} fromUserId={} toUserId={} amount={}",
                 tx.getId(), sender.getId(), receiver.getId(), amount);

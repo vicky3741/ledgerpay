@@ -49,11 +49,11 @@ Errors are returned as clean JSON by a global exception handler. The exact forma
 
 | Code | When |
 |---|---|
-| 400 Bad Request | Invalid input (missing field, bad email, amount ≤ 0) |
+| 400 Bad Request | Invalid input (missing field, bad email, amount ≤ 0), or a missing / badly formatted `Idempotency-Key` |
 | 401 Unauthorized | Not logged in, or the token expired |
 | 403 Forbidden | Wrong role, frozen user, or blocked by a fraud rule |
 | 404 Not Found | The resource doesn't exist (or isn't yours) |
-| 409 Conflict | Duplicate (email / UPI ID taken), or the same `Idempotency-Key` with a different body |
+| 409 Conflict | Duplicate (email / UPI ID taken), the same `Idempotency-Key` with a different request, or `ACCOUNT_BUSY` (too many payments on one account at once; no money moved, safe to retry with the same key) |
 | 422 Unprocessable Entity | Business rule broken: insufficient balance, wrong PIN, order expired, over-refund |
 
 ## Design rules
