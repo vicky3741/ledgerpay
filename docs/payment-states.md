@@ -39,3 +39,5 @@ stateDiagram-v2
 - `PAID` is set with one conditional update (`... WHERE status = 'CREATED' AND expires_at > now`), so two customers can never both pay the same order.
 - There is no background job for expiry: an unpaid order counts as `EXPIRED` as soon as `expires_at` has passed, even if its row still says `CREATED`.
 - The payment state `CREATED` is never stored: only the result (`SUCCESS` or `FAILED`) is saved.
+- A refund is also one conditional update (`... WHERE refunded_amount + refund <= amount`), so parallel refunds can never give back more than was paid.
+- LedgerPay returns its share of the fee. Refund ₹200 of ₹500 (fee ₹10): the merchant pays ₹196, LedgerPay ₹4.

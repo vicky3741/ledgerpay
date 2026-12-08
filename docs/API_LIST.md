@@ -27,7 +27,7 @@ Logged-in calls send `Authorization: Bearer <access_token>` (JWT).
 | 16 | Merchant | GET | `/merchants/analytics` | Merchant | Daily volume, success rate, refund rate, top customers |
 | 17 | Payment | POST | `/orders/{id}/pay` 🔑 | Customer | Pay an order with the UPI PIN |
 | 18 | Payment | GET | `/payments/{id}` | Customer / Merchant *(own)* | Payment status |
-| 19 | Refund | POST | `/payments/{id}/refunds` | Merchant *(own)* | Full or partial refund |
+| 19 | Refund | POST | `/payments/{id}/refunds` 🔑 | Merchant *(own)* | Full or partial refund |
 | 20 | Refund | GET | `/merchants/refunds` | Merchant | My refunds |
 | 21 | Webhook | PUT | `/merchants/webhook` | Merchant | Set the webhook URL |
 | 22 | Webhook | GET | `/merchants/webhook/deliveries` | Merchant | Delivery log (attempts, status codes) |

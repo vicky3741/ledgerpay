@@ -68,8 +68,9 @@ Open `http://localhost:8080/actuator/health`. It should return `"status": "UP"`,
 - **Ping:** `GET http://localhost:8080/api/v1/ping`
 - Errors always come back as the same JSON shape (`status`, `error`, `message`, `path`, `correlationId`).
 - Every response has an `X-Correlation-Id` header. Logs go to the console and, as JSON, to `backend/logs/ledgerpay.log`.
-- `POST /api/v1/transfers` and `POST /api/v1/orders/{id}/pay` need an `Idempotency-Key` header (a new UUID for each new payment, the same one for a retry).
+- `POST /api/v1/transfers`, `POST /api/v1/orders/{id}/pay` and `POST /api/v1/payments/{id}/refunds` need an `Idempotency-Key` header (a new UUID for each new payment, the same one for a retry).
 - **Payment flow:** a merchant onboards (`POST /merchants/onboard`) and creates an order (`POST /orders`, valid for 15 minutes); a customer pays it with their UPI PIN (`POST /orders/{id}/pay`). For ₹500, the merchant's pending account gets ₹490 and LedgerPay keeps a 2% fee of ₹10.
+- **Refunds:** the merchant gives back all or part of a payment (`POST /payments/{id}/refunds`), never more than was paid. LedgerPay returns its share of the fee.
 
 ### 7. Run the tests
 The tests use their own database, so they never touch your real data (its tables are recreated on every run). Create it once:
@@ -85,6 +86,7 @@ mvn test
 - **`ConcurrentTopUpTest`**: 1,000 parallel top-ups by 50 customers who share one system account; at least 95% must succeed, and every rupee must be in the right wallet.
 - **`IdempotentTransferTest`**: 50 requests at the same moment with the same `Idempotency-Key` charge only once.
 - **`PaymentTest`**: fee split and rounding, 20 customers paying the same order at once (only one succeeds), expired orders, failed payments.
+- **`RefundTest`**: full and partial refunds, 10 parallel refunds that together are too much (only the allowed ones succeed), fee rounding over 100 tiny refunds, refunds while 40 customers pay the same shop.
 
 ---
 
@@ -113,7 +115,8 @@ ledgerpay/
 - [x] Phase 4: Wallet & double-entry ledger (wallets, system accounts, top-up, UPI PIN, P2P transfers, paged history, ledger health check)
 - [x] Phase 5: Concurrency & idempotency (optimistic locking with `@Version` + retry, `Idempotency-Key` on transfers, multithreaded tests)
 - [x] Phase 6: Merchants & payments (onboarding, orders with a 15-minute expiry, pay with PIN + `Idempotency-Key`, 2% fee split, atomic updates for busy accounts)
-- [ ] Phases 7–17: Refunds, webhooks, fraud, settlement, admin, tests, frontend, Docker, CI/CD, AWS
+- [x] Phase 7: Refunds (full and partial, over-refund protection, fee share returned, `Idempotency-Key`)
+- [ ] Phases 8–17: Webhooks, fraud, settlement, admin, tests, frontend, Docker, CI/CD, AWS
 
 ---
 

@@ -30,6 +30,12 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             "where a.id = :id")
     int addToBalance(@Param("id") Long id, @Param("delta") BigDecimal delta, @Param("now") Instant now);
 
+    // Takes money out ONLY if there is enough. Check + change in one step. Returns 0 = not enough money.
+    @Modifying
+    @Query("update Account a set a.balance = a.balance - :amount, a.version = a.version + 1, a.updatedAt = :now " +
+            "where a.id = :id and a.balance >= :amount")
+    int takeIfEnough(@Param("id") Long id, @Param("amount") BigDecimal amount, @Param("now") Instant now);
+
     // ----- Ledger health (plain SQL) -----
 
     @Query(value = "SELECT COALESCE(SUM(balance), 0) FROM accounts", nativeQuery = true)

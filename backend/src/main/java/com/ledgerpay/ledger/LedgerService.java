@@ -52,9 +52,9 @@ public class LedgerService {
         validate(amount, postings);
         checkNoWalletGoesNegative(postings);
 
-        // 1. Accounts where we must check the balance FIRST. flush() sends the UPDATEs now:
+        // 1. Wallets FIRST. flush() sends the UPDATEs now:
         //    UPDATE accounts SET balance=?, version=6 WHERE id=? AND version=5
-        //    0 rows updated = someone else changed this account -> optimistic lock exception -> retry
+        //    0 rows updated = someone else changed this wallet -> optimistic lock exception -> retry
         for (Posting p : postings) {
             if (isHotAccount(p)) {
                 continue;                                // step 2 does these
@@ -72,7 +72,7 @@ public class LedgerService {
         postings.stream()
                 .filter(LedgerService::isHotAccount)
                 .sorted(Comparator.comparing(p -> p.account().getId()))
-                .forEach(p -> accountRepository.addToBalance(p.account().getId(), change(p), Instant.now()));
+                .forEach(this::updateHotAccount);
 
         // 3. Last, the transaction and its entries
         LedgerTransaction tx = transactionRepository.save(new LedgerTransaction(type, amount, idempotencyKey));
@@ -85,20 +85,23 @@ public class LedgerService {
         return tx;
     }
 
-    private static boolean isSystemAccount(Posting p) {
-        return p.account().getType() == AccountType.SYSTEM;
-    }
-
-    // Hot = many payments at once, and no balance to check first:
-    // system accounts, and money coming IN to a merchant (a popular shop gets many payments)
+    // Hot = many payments use it at once: system accounts and merchant pending accounts (a popular shop)
     private static boolean isHotAccount(Posting p) {
-        return isSystemAccount(p)
-                || (p.account().getType() == AccountType.MERCHANT_PENDING && p.direction() == EntryDirection.CREDIT);
+        return p.account().getType() != AccountType.WALLET;
     }
 
-    // DEBIT 500 -> -500, CREDIT 500 -> +500
-    private static BigDecimal change(Posting p) {
-        return p.direction() == EntryDirection.DEBIT ? p.amount().negate() : p.amount();
+    private void updateHotAccount(Posting p) {
+        Long accountId = p.account().getId();
+        boolean debit = p.direction() == EntryDirection.DEBIT;
+
+        if (debit && p.account().getType() == AccountType.MERCHANT_PENDING) {
+            // A merchant can't go below zero, so the database also checks the balance
+            if (accountRepository.takeIfEnough(accountId, p.amount(), Instant.now()) == 0) {
+                throw new InsufficientBalanceException("The merchant's pending balance is less than " + p.amount());
+            }
+        } else {
+            accountRepository.addToBalance(accountId, debit ? p.amount().negate() : p.amount(), Instant.now());
+        }
     }
 
     // Self-test: is every rupee accounted for?
@@ -151,11 +154,11 @@ public class LedgerService {
         }
     }
 
-    // Business rule (user mistake -> 422): a user's wallet can't go below zero.
-    // System accounts (e.g. BANK_CLEARING) are allowed to go negative.
+    // Business rule (user mistake -> 422): a wallet can't go below zero.
+    // Merchant pending accounts are checked in updateHotAccount(). System accounts may go negative.
     private void checkNoWalletGoesNegative(List<Posting> postings) {
         for (Posting p : postings) {
-            if (p.direction() == EntryDirection.DEBIT && !isSystemAccount(p)
+            if (p.direction() == EntryDirection.DEBIT && !isHotAccount(p)
                     && p.account().getBalance().compareTo(p.amount()) < 0) {
                 throw new InsufficientBalanceException(
                         "Balance " + p.account().getBalance() + " is less than " + p.amount());

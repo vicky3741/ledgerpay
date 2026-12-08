@@ -103,6 +103,7 @@ Table refunds {
   id bigint [pk, increment]
   payment_id bigint [not null, ref: > payments.id]
   amount decimal(19,2) [not null]
+  fee_returned decimal(19,2) [not null, note: 'LedgerPay pays this part, the merchant pays the rest']
   reason varchar(255)
   transaction_id bigint [unique, ref: - transactions.id]
   status varchar(20) [not null, note: 'SUCCESS / FAILED']
